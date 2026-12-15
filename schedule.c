@@ -31,6 +31,7 @@ struct tblock_t
   struct tcontext_t context;
   enum thread_state state;
   int base_priority;
+  struct timespec last_time_active; // to set time with clock_gettime(CLOCK_MONOTONIC, &next)
 };
 
 static struct tblock_t threads[MAX_THREADS];
