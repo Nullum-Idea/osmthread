@@ -2,6 +2,7 @@
 #include "schedule.h"
 #include "dispatch.h"
 
+#include <bits/time.h>
 #include <stdio.h>
 #include <errno.h>
 #include <time.h>
@@ -72,6 +73,7 @@ rr_enqueue (struct tblock_t *tb)
   // ******
   // *TODO: extend this function, and/or rr_dequeue to avoid starvation
   // ******
+  clock_gettime(CLOCK_MONOTONIC, &tb->last_time_active);
 
   // find the matching queue
   struct rrqueue_t *queue = &queues[tb->base_priority];
@@ -79,6 +81,20 @@ rr_enqueue (struct tblock_t *tb)
   // and insert to the right
   queue->queue[queue->right++] = tb;
   queue->right %= MAX_THREADS;
+}
+
+#include <time.h>
+
+struct timespec timespec_diff(struct timespec start, struct timespec end)
+{
+    struct timespec d;
+    d.tv_sec  = end.tv_sec  - start.tv_sec;
+    d.tv_nsec = end.tv_nsec - start.tv_nsec;
+    if (d.tv_nsec < 0) {          // borrow 1 second
+        d.tv_sec  -= 1;
+        d.tv_nsec += 1000000000L;
+    }
+    return d;
 }
 
 struct tblock_t*
@@ -93,6 +109,18 @@ rr_dequeue (void)
   for (i = 0; i < MAX_PRIORITY; ++i)
     if (queues[i].left != queues[i].right)
       break;
+
+  struct timespec current_time;
+  clock_gettime(CLOCK_MONOTONIC, &current_time);
+  for (int j = i; j < MAX_PRIORITY; j++) {
+    if (queues[j].left != queues[j].right){
+      struct timespec time_diff = timespec_diff(queues[j].queue[queues[j].left]->last_time_active, current_time);
+      if (time_diff.tv_nsec > 300000 || time_diff.tv_sec >= 1){
+        i = j;
+      }
+    }
+  }
+
   struct rrqueue_t *queue = &queues[i];
 
   // and remove and return the left element
